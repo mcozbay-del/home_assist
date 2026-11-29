@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Bilgi Ekranı</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#0f1a24;color:#eaf2f7;font-family:-apple-system,"Helvetica Neue",Arial,sans-serif}
+#app{height:100%;padding:20px 24px;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column}
+.top{display:-webkit-flex;display:flex;margin-bottom:18px}
+.btn{-webkit-flex:1;flex:1;margin-right:12px;border:0;border-radius:16px;background:#243a4e;color:#fff;font-size:22px;min-height:68px;font-family:inherit}
+.btn:last-child{margin-right:0;background:#f2b35e;color:#2a1d05;font-weight:600}
+.btn:active{opacity:.7}
+.body{-webkit-flex:1;flex:1;display:-webkit-flex;display:flex;min-height:0}
+.left{width:48%;margin-right:24px}
+.right{-webkit-flex:1;flex:1}
+#clock{font-size:96px;font-weight:200;line-height:1;letter-spacing:-2px}
+#date{font-size:26px;color:#9bb3c4;margin:6px 0 16px}
+.card{background:#172635;border-radius:18px;padding:16px;margin-bottom:14px}
+#now{font-size:20px;line-height:1.5}
+#now b{font-size:52px;font-weight:300;margin-right:10px}
+#tip{color:#f2b35e;font-size:19px;margin-top:6px}
+.fc{display:-webkit-flex;display:flex}
+.fc div{-webkit-flex:1;flex:1;text-align:center;font-size:16px;line-height:1.5}
+.fc span{font-size:30px;display:block}
+.cal{width:100%;border-collapse:collapse;text-align:center;font-size:20px}
+.cal th{color:#9bb3c4;font-weight:400;font-size:15px;padding-bottom:6px}
+.cal td{height:50px}
+.cal td i{font-style:normal;display:inline-block;width:40px;height:40px;line-height:40px;border-radius:20px}
+.cal td.t i{background:#f2b35e;color:#2a1d05;font-weight:700}
+.cal td.h i{border:2px solid #6fb7d6}
+.mon{font-size:22px;font-weight:600;margin-bottom:6px}
+#hol{font-size:17px;line-height:1.7;color:#cfe0ec}
+</style></head><body>
+<div id="app">
+ <div class="top">
+  <button class="btn" onclick="say(dateText())">📅 Bugün günlerden ne?</button>
+  <button class="btn" onclick="say(weatherText())">🌤 Hava nasıl olacak?</button>
+  <button class="btn" onclick="say(dateText()+' '+weatherText()+' '+tipText())">🔊 Hepsini oku</button>
+ </div>
+ <div class="body">
+  <div class="left">
+   <div id="clock">--:--</div><div id="date"></div>
+   <div class="card"><div id="now">Hava durumu yükleniyor…</div><div id="tip"></div></div>
+   <div class="card fc" id="fc"></div>
+  </div>
+  <div class="right"><div class="card"><div class="mon" id="mon"></div><table class="cal" id="cal"></table></div>
+   <div class="card" id="hol">Resmi tatiller yükleniyor…</div></div>
+ </div>
+</div>
+<script>
+var LAT = 52.37, LON = 4.90;   // hava durumu konumu (Amsterdam)
+var COUNTRIES = [['NL','🇳🇱'],['TR','🇹🇷']];  // resmi tatil takvimleri
+var DAYS=['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'];
+var MONTHS=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+var WX={0:['☀️','açık'],1:['🌤','çoğunlukla açık'],2:['⛅','parçalı bulutlu'],3:['☁️','kapalı'],45:['🌫','sisli'],48:['🌫','sisli'],
+ 51:['🌦','çiseleyen yağmurlu'],53:['🌦','çiseleyen yağmurlu'],55:['🌦','çiseleyen yağmurlu'],61:['🌧','yağmurlu'],63:['🌧','yağmurlu'],65:['🌧','şiddetli yağmurlu'],
+ 71:['🌨','karlı'],73:['🌨','karlı'],75:['🌨','yoğun karlı'],80:['🌦','sağanaklı'],81:['🌧','sağanaklı'],82:['🌧','şiddetli sağanaklı'],95:['⛈','fırtınalı']};
+function wx(c){ return WX[c] || ['🌡','değişken']; }
+function p2(n){ return n<10 ? '0'+n : ''+n; }
+function key(d){ return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()); }
+
+var W = null, HOL = {}, lastKey = '';
+
+// ===== Saat ve takvim =====
+function tick(){
+  var d=new Date();
+  document.getElementById('clock').textContent = d.getHours()+':'+p2(d.getMinutes());
+  document.getElementById('date').textContent = d.getDate()+' '+MONTHS[d.getMonth()]+' '+d.getFullYear()+', '+DAYS[d.getDay()];
+  if(key(d)!==lastKey){ lastKey=key(d); drawCal(); drawHol(); }
+}
+function drawCal(){
+  var d=new Date(), y=d.getFullYear(), m=d.getMonth();
+  document.getElementById('mon').textContent = MONTHS[m]+' '+y;
+  var first=(new Date(y,m,1).getDay()+6)%7, n=new Date(y,m+1,0).getDate();
+  var h='<tr><th>Pzt</th><th>Sal</th><th>Çar</th><th>Per</th><th>Cum</th><th>Cmt</th><th>Paz</th></tr><tr>';
+  for(var i=0;i<first;i++){ h+='<td></td>'; }
+  for(var day=1;day<=n;day++){
+    var k=y+'-'+p2(m+1)+'-'+p2(day), cls='';
+    if(day===d.getDate()){ cls+='t '; }
+    if(HOL[k]){ cls+='h'; }
+    h+='<td class="'+cls+'"><i>'+day+'</i></td>';
+    if((first+day)%7===0 && day<n){ h+='</tr><tr>'; }
+  }
+  document.getElementById('cal').innerHTML = h+'</tr>';
+}
+function todayHolidays(){ var l=HOL[key(new Date())]||[]; return l.map(function(x){ return x.n; }); }
+function drawHol(){
+  var today=key(new Date()), all=[];
+  Object.keys(HOL).forEach(function(k){ if(k>=today){ HOL[k].forEach(function(x){ all.push([k,x]); }); } });
+  all.sort(function(a,b){ return a[0]<b[0] ? -1 : 1; });
+  if(!all.length){ document.getElementById('hol').textContent='Yaklaşan resmi tatil bilgisi alınamadı'; return; }
+  document.getElementById('hol').innerHTML = all.slice(0,4).map(function(a){
+    var d=new Date(a[0]+'T12:00:00');
+    return a[1].c+' '+d.getDate()+' '+MONTHS[d.getMonth()]+' '+DAYS[d.getDay()]+': '+a[1].n;
+  }).join('<br>');
+}
+function loadHolidays(){
+  var y=new Date().getFullYear(), years=[y, y+1];
+  COUNTRIES.forEach(function(c){
+    years.forEach(function(yr){
+      fetch('https://date.nager.at/api/v3/PublicHolidays/'+yr+'/'+c[0])
+        .then(function(r){ return r.json(); })
+        .then(function(list){
+          list.forEach(function(h){ (HOL[h.date]=HOL[h.date]||[]).push({n:h.localName,c:c[1]}); });
+          drawCal(); drawHol();
+        }).catch(function(){});
+    });
+  });
+}
+
+// ===== Hava durumu (Open-Meteo, ücretsiz, anahtar gerektirmez) =====
+function loadWeather(){
+  fetch('https://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+
+    '&current_weather=true&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&forecast_days=5&timezone=auto')
+    .then(function(r){ return r.json(); })
+    .then(function(j){ W=j; drawWeather(); })
+    .catch(function(){ document.getElementById('now').textContent='Hava durumu alınamadı'; });
+}
+function drawWeather(){
+  var c=W.current_weather, dl=W.daily, w=wx(c.weathercode);
+  document.getElementById('now').innerHTML = '<b>'+Math.round(c.temperature)+'°</b>'+w[0]+' '+w[1]+
+    '<br>Bugün '+Math.round(dl.temperature_2m_min[0])+'° / '+Math.round(dl.temperature_2m_max[0])+'°  •  Yağmur %'+(dl.precipitation_probability_max[0]||0)+
+    '<br>🌅 '+dl.sunrise[0].substring(11,16)+'   🌇 '+dl.sunset[0].substring(11,16);
+  document.getElementById('tip').textContent = tipText();
+  var h='';
+  for(var i=1;i<5;i++){
+    var d=new Date(dl.time[i]+'T12:00:00');
+    h+='<div>'+DAYS[d.getDay()].substring(0,3)+'<span>'+wx(dl.weathercode[i])[0]+'</span>'+
+       Math.round(dl.temperature_2m_max[i])+'° / '+Math.round(dl.temperature_2m_min[i])+'°<br>%'+(dl.precipitation_probability_max[i]||0)+'</div>';
+  }
+  document.getElementById('fc').innerHTML=h;
+}
+function tipText(){
+  if(!W){ return ''; }
+  var mx=W.daily.temperature_2m_max[0], rain=W.daily.precipitation_probability_max[0]||0, t=[];
+  if(mx<=8){ t.push('Hava soğuk, kalın mont al'); } else if(mx<=15){ t.push('Ceket al'); } else if(mx>=25){ t.push('Hava sıcak, hafif giyin'); }
+  if(rain>=50){ t.push('şemsiye almayı unutma'); }
+  return t.length ? t.join(', ')+'.' : 'Bugün özel bir uyarı yok.';
+}
+
+// ===== Sesli okuma (iOS'ta yalnızca dokunuştan sonra çalışır) =====
+function dateText(){
+  var d=new Date(), t='Bugün '+d.getDate()+' '+MONTHS[d.getMonth()]+' '+DAYS[d.getDay()]+'.', h=todayHolidays();
+  return t+(h.length ? ' Bugün resmi tatil: '+h.join(', ')+'.' : '');
+}
+function weatherText(){
+  if(!W){ return 'Hava durumu henüz alınamadı.'; }
+  var c=W.current_weather, dl=W.daily;
+  return 'Şu an hava '+wx(c.weathercode)[1]+' ve '+Math.round(c.temperature)+' derece. Bugün en düşük '+Math.round(dl.temperature_2m_min[0])+
+    ', en yüksek '+Math.round(dl.temperature_2m_max[0])+' derece olacak. Yağmur ihtimali yüzde '+(dl.precipitation_probability_max[0]||0)+'.';
+}
+function say(text){
+  if(!window.speechSynthesis){ alert('Bu tarayıcı sesli okumayı desteklemiyor'); return; }
+  window.speechSynthesis.cancel();
+  var u=new SpeechSynthesisUtterance(text), v=window.speechSynthesis.getVoices();
+  u.lang='tr-TR'; u.rate=0.95;
+  for(var i=0;i<v.length;i++){ if(v[i].lang && v[i].lang.replace('_','-')==='tr-TR'){ u.voice=v[i]; break; } }
+  window.speechSynthesis.speak(u);
+}
+
+// ===== Başlat =====
+tick(); setInterval(tick, 10000);
+loadWeather(); setInterval(loadWeather, 1800000);
+loadHolidays();
+document.addEventListener('visibilitychange', function(){ if(!document.hidden){ tick(); loadWeather(); } });
+</script></body></html>
